@@ -14,6 +14,7 @@ interface Chat {
   id: string;
   title: string;
   messages: Message[];
+  model: string;
 }
 
 const MODELS = [
@@ -26,6 +27,18 @@ const MODELS = [
   { group: "Google", value: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
   { group: "Google", value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
 ];
+
+const PROVIDER_META: Record<string, { icon: string; color: string; bg: string }> = {
+  Anthropic: { icon: "🤖", color: "#a78bfa", bg: "rgba(124,109,240,.15)" },
+  OpenAI:    { icon: "✦",  color: "#34d399", bg: "rgba(52,211,153,.15)" },
+  Google:    { icon: "✦",  color: "#60a5fa", bg: "rgba(96,165,250,.15)" },
+};
+
+function modelMeta(modelValue: string) {
+  const m = MODELS.find((x) => x.value === modelValue) ?? MODELS[0];
+  const p = PROVIDER_META[m.group] ?? PROVIDER_META.Anthropic;
+  return { ...m, ...p };
+}
 
 const SUGGESTIONS = [
   "Write a Python script",
@@ -101,10 +114,16 @@ export default function Home() {
 
   const newChat = useCallback(() => {
     const id = uid();
-    const chat: Chat = { id, title: "New Conversation", messages: [] };
+    const chat: Chat = { id, title: "New Conversation", messages: [], model };
     setChats((prev) => [chat, ...prev]);
     setActiveChatId(id);
-  }, []);
+  }, [model]);
+
+  const switchChat = useCallback((id: string) => {
+    setActiveChatId(id);
+    const chat = chats.find((c) => c.id === id);
+    if (chat?.model) setModel(chat.model);
+  }, [chats]);
 
   const send = useCallback(
     async (text?: string) => {
@@ -117,7 +136,7 @@ export default function Home() {
       let chatId = activeChatId;
       if (!chatId) {
         const id = uid();
-        setChats((prev) => [{ id, title: "New Conversation", messages: [] }, ...prev]);
+        setChats((prev) => [{ id, title: "New Conversation", messages: [], model }, ...prev]);
         setActiveChatId(id);
         chatId = id;
       }
@@ -134,7 +153,7 @@ export default function Home() {
             c.messages.length === 0
               ? content.slice(0, 40) + (content.length > 40 ? "…" : "")
               : c.title;
-          return { ...c, title, messages: msgs };
+          return { ...c, title, messages: msgs, model };
         })
       );
 
@@ -268,17 +287,29 @@ export default function Home() {
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "0 8px" }}>
-          {chats.map((c) => (
-            <div key={c.id} onClick={() => setActiveChatId(c.id)} style={{
-              padding: "9px 10px", borderRadius: 8, cursor: "pointer", fontSize: 13,
-              color: c.id === activeChatId ? "var(--text)" : "var(--muted)",
-              background: c.id === activeChatId ? "var(--surface2)" : "transparent",
-              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-              marginBottom: 2, transition: "background .15s, color .15s",
-            }}>
-              {c.title}
-            </div>
-          ))}
+          {chats.map((c) => {
+            const meta = modelMeta(c.model || MODELS[0].value);
+            return (
+              <div key={c.id} onClick={() => switchChat(c.id)} style={{
+                padding: "9px 10px", borderRadius: 8, cursor: "pointer",
+                background: c.id === activeChatId ? "var(--surface2)" : "transparent",
+                marginBottom: 2, transition: "background .15s",
+              }}>
+                <div style={{ fontSize: 13, color: c.id === activeChatId ? "var(--text)" : "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {c.title}
+                </div>
+                {c.model && (
+                  <div style={{
+                    marginTop: 3, display: "inline-flex", alignItems: "center", gap: 4,
+                    fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 10,
+                    background: meta.bg, color: meta.color,
+                  }}>
+                    {meta.icon} {meta.label}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div style={{ padding: 12, borderTop: "1px solid var(--border)" }}>
@@ -309,7 +340,20 @@ export default function Home() {
           background: "var(--surface)", flexShrink: 0,
         }}>
           <button onClick={() => setSidebarOpen((v) => !v)} style={iconBtnStyle} title="Toggle sidebar">☰</button>
-          <span style={{ fontSize: 15, fontWeight: 600, flex: 1 }}>{activeChat?.title ?? "New Conversation"}</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{activeChat?.title ?? "New Conversation"}</span>
+          {activeChat?.model && (() => {
+            const meta = modelMeta(activeChat.model);
+            return (
+              <span style={{
+                display: "inline-flex", alignItems: "center", gap: 5,
+                fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
+                background: meta.bg, color: meta.color, border: `1px solid ${meta.color}44`,
+              }}>
+                {meta.icon} {meta.label}
+              </span>
+            );
+          })()}
+          <span style={{ flex: 1 }} />
           <div style={{
             width: 8, height: 8, borderRadius: "50%", background: "var(--success)",
             boxShadow: "0 0 6px var(--success)", animation: "pulse 2s infinite",
