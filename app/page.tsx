@@ -8,6 +8,7 @@ interface Message {
   role: Role;
   content: string;
   ts: number;
+  model?: string;
 }
 
 interface Chat {
@@ -198,7 +199,7 @@ export default function Home() {
           }
         }
 
-        const agentMsg: Message = { role: "assistant", content: full, ts: Date.now() };
+        const agentMsg: Message = { role: "assistant", content: full, ts: Date.now(), model };
         setChats((prev) =>
           prev.map((c) =>
             c.id === chatId ? { ...c, messages: [...c.messages, agentMsg] } : c
@@ -209,6 +210,7 @@ export default function Home() {
           role: "assistant",
           content: `⚠️ Error: ${(e as Error).message}`,
           ts: Date.now(),
+          model,
         };
         setChats((prev) =>
           prev.map((c) =>
@@ -390,7 +392,7 @@ export default function Home() {
               ))}
               {streaming && (
                 streamingText ? (
-                  <MessageRow msg={{ role: "assistant", content: streamingText, ts: Date.now() }} index={-1} copied={null} onCopy={() => {}} isStreaming />
+                  <MessageRow msg={{ role: "assistant", content: streamingText, ts: Date.now(), model }} index={-1} copied={null} onCopy={() => {}} isStreaming />
                 ) : (
                   <div style={{ display: "flex", gap: 12, padding: "6px 24px" }}>
                     <div style={agentAvatarStyle}>🤖</div>
@@ -496,12 +498,20 @@ function MessageRow({
   isStreaming?: boolean;
 }) {
   const isUser = msg.role === "user";
+  const meta = !isUser && msg.model ? modelMeta(msg.model) : null;
   return (
     <div style={{ display: "flex", gap: 12, padding: "6px 24px", flexDirection: isUser ? "row-reverse" : "row" }}>
       <div style={isUser ? userAvatarStyle : agentAvatarStyle}>{isUser ? "👤" : "🤖"}</div>
       <div style={{ maxWidth: "70%", display: "flex", flexDirection: "column", gap: 4, alignItems: isUser ? "flex-end" : "flex-start" }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", padding: "0 4px" }}>
-          {isUser ? "You" : "Agent"} · {formatTime(msg.ts)}
+        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", padding: "0 4px", display: "flex", alignItems: "center", gap: 6 }}>
+          {isUser ? "You" : (
+            meta ? (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: meta.color }}>
+                {meta.icon} {meta.label}
+              </span>
+            ) : "Agent"
+          )}
+          · {formatTime(msg.ts)}
         </div>
         <div
           style={{
