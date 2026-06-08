@@ -200,11 +200,28 @@ export default function Home() {
         }
 
         const agentMsg: Message = { role: "assistant", content: full, ts: Date.now(), model };
+        const updatedMessages = [...apiMessages, { role: "assistant" as Role, content: full }];
         setChats((prev) =>
           prev.map((c) =>
             c.id === chatId ? { ...c, messages: [...c.messages, agentMsg] } : c
           )
         );
+
+        // Regenerate title in the background after every exchange
+        fetch("/api/title", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: updatedMessages }),
+        })
+          .then((r) => r.json())
+          .then(({ title }) => {
+            if (title) {
+              setChats((prev) =>
+                prev.map((c) => (c.id === chatId ? { ...c, title } : c))
+              );
+            }
+          })
+          .catch(() => {/* title update is best-effort */});
       } catch (e: unknown) {
         const agentMsg: Message = {
           role: "assistant",
