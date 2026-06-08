@@ -126,6 +126,27 @@ export default function Home() {
     if (chat?.model) setModel(chat.model);
   }, [chats]);
 
+  const deleteChat = useCallback((e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setChats((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      if (activeChatId === id) {
+        const nextChat = next[0];
+        setActiveChatId(nextChat?.id ?? null);
+        if (nextChat?.model) setModel(nextChat.model);
+        if (!nextChat) {
+          const newId = uid();
+          const fresh: Chat = { id: newId, title: "New Conversation", messages: [], model: MODELS[0].value };
+          setTimeout(() => {
+            setChats([fresh]);
+            setActiveChatId(newId);
+          }, 0);
+        }
+      }
+      return next;
+    });
+  }, [activeChatId]);
+
   const send = useCallback(
     async (text?: string) => {
       const content = (text ?? input).trim();
@@ -309,23 +330,44 @@ export default function Home() {
           {chats.map((c) => {
             const meta = modelMeta(c.model || MODELS[0].value);
             return (
-              <div key={c.id} onClick={() => switchChat(c.id)} style={{
-                padding: "9px 10px", borderRadius: 8, cursor: "pointer",
-                background: c.id === activeChatId ? "var(--surface2)" : "transparent",
-                marginBottom: 2, transition: "background .15s",
-              }}>
-                <div style={{ fontSize: 13, color: c.id === activeChatId ? "var(--text)" : "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {c.title}
-                </div>
-                {c.model && (
-                  <div style={{
-                    marginTop: 3, display: "inline-flex", alignItems: "center", gap: 4,
-                    fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 10,
-                    background: meta.bg, color: meta.color,
-                  }}>
-                    {meta.icon} {meta.label}
+              <div
+                key={c.id}
+                onClick={() => switchChat(c.id)}
+                className="chat-item-row"
+                style={{
+                  padding: "9px 10px", borderRadius: 8, cursor: "pointer",
+                  background: c.id === activeChatId ? "var(--surface2)" : "transparent",
+                  marginBottom: 2, transition: "background .15s",
+                  display: "flex", alignItems: "flex-start", gap: 6, position: "relative",
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, color: c.id === activeChatId ? "var(--text)" : "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {c.title}
                   </div>
-                )}
+                  {c.model && (
+                    <div style={{
+                      marginTop: 3, display: "inline-flex", alignItems: "center", gap: 4,
+                      fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 10,
+                      background: meta.bg, color: meta.color,
+                    }}>
+                      {meta.icon} {meta.label}
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={(e) => deleteChat(e, c.id)}
+                  className="delete-btn"
+                  title="Delete conversation"
+                  style={{
+                    flexShrink: 0, background: "transparent", border: "none",
+                    color: "var(--muted)", cursor: "pointer", fontSize: 13,
+                    padding: "2px 4px", borderRadius: 4, lineHeight: 1,
+                    opacity: 0, transition: "opacity .15s, color .15s",
+                  }}
+                >
+                  ✕
+                </button>
               </div>
             );
           })}
