@@ -17,9 +17,14 @@ interface Chat {
 }
 
 const MODELS = [
-  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
-  { value: "claude-opus-4-8", label: "Claude Opus 4.8" },
-  { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5" },
+  { group: "Anthropic", value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
+  { group: "Anthropic", value: "claude-opus-4-8", label: "Claude Opus 4.8" },
+  { group: "Anthropic", value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5" },
+  { group: "OpenAI", value: "gpt-4o", label: "GPT-4o" },
+  { group: "OpenAI", value: "gpt-4o-mini", label: "GPT-4o Mini" },
+  { group: "OpenAI", value: "o3-mini", label: "o3 Mini" },
+  { group: "Google", value: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
+  { group: "Google", value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
 ];
 
 const SUGGESTIONS = [
@@ -283,8 +288,12 @@ export default function Home() {
             borderRadius: 8, padding: "7px 10px", color: "var(--text)", fontSize: 12,
             cursor: "pointer", outline: "none",
           }}>
-            {MODELS.map((m) => (
-              <option key={m.value} value={m.value} style={{ background: "var(--surface)" }}>{m.label}</option>
+            {["Anthropic", "OpenAI", "Google"].map((group) => (
+              <optgroup key={group} label={group}>
+                {MODELS.filter((m) => m.group === group).map((m) => (
+                  <option key={m.value} value={m.value} style={{ background: "var(--surface)" }}>{m.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
