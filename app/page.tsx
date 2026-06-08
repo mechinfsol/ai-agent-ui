@@ -8,12 +8,14 @@ interface Message {
   role: Role;
   content: string;
   ts: number;
+  model?: string;
 }
 
 interface Chat {
   id: string;
   title: string;
   messages: Message[];
+  model: string;
 }
 
 const MODELS = [
@@ -26,6 +28,18 @@ const MODELS = [
   { group: "Google", value: "gemini-2.0-flash", label: "Gemini 2.0 Flash" },
   { group: "Google", value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
 ];
+
+const PROVIDER_META: Record<string, { icon: string; color: string; bg: string }> = {
+  Anthropic: { icon: "🤖", color: "#a78bfa", bg: "rgba(124,109,240,.15)" },
+  OpenAI:    { icon: "✦",  color: "#34d399", bg: "rgba(52,211,153,.15)" },
+  Google:    { icon: "✦",  color: "#60a5fa", bg: "rgba(96,165,250,.15)" },
+};
+
+function modelMeta(modelValue: string) {
+  const m = MODELS.find((x) => x.value === modelValue) ?? MODELS[0];
+  const p = PROVIDER_META[m.group] ?? PROVIDER_META.Anthropic;
+  return { ...m, ...p };
+}
 
 const SUGGESTIONS = [
   "Write a Python script",
@@ -83,7 +97,7 @@ export default function Home() {
       if (parsed.length) setActiveChatId(parsed[0].id);
     } else {
       const id = uid();
-      const initial: Chat[] = [{ id, title: "New Conversation", messages: [] }];
+      const initial: Chat[] = [{ id, title: "New Conversation", messages: [], model: MODELS[0].value }];
       setChats(initial);
       setActiveChatId(id);
     }
@@ -101,10 +115,37 @@ export default function Home() {
 
   const newChat = useCallback(() => {
     const id = uid();
-    const chat: Chat = { id, title: "New Conversation", messages: [] };
+    const chat: Chat = { id, title: "New Conversation", messages: [], model };
     setChats((prev) => [chat, ...prev]);
     setActiveChatId(id);
-  }, []);
+  }, [model]);
+
+  const switchChat = useCallback((id: string) => {
+    setActiveChatId(id);
+    const chat = chats.find((c) => c.id === id);
+    if (chat?.model) setModel(chat.model);
+  }, [chats]);
+
+  const deleteChat = useCallback((e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setChats((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      if (activeChatId === id) {
+        const nextChat = next[0];
+        setActiveChatId(nextChat?.id ?? null);
+        if (nextChat?.model) setModel(nextChat.model);
+        if (!nextChat) {
+          const newId = uid();
+          const fresh: Chat = { id: newId, title: "New Conversation", messages: [], model: MODELS[0].value };
+          setTimeout(() => {
+            setChats([fresh]);
+            setActiveChatId(newId);
+          }, 0);
+        }
+      }
+      return next;
+    });
+  }, [activeChatId]);
 
   const send = useCallback(
     async (text?: string) => {
@@ -117,7 +158,7 @@ export default function Home() {
       let chatId = activeChatId;
       if (!chatId) {
         const id = uid();
-        setChats((prev) => [{ id, title: "New Conversation", messages: [] }, ...prev]);
+        setChats((prev) => [{ id, title: "New Conversation", messages: [], model }, ...prev]);
         setActiveChatId(id);
         chatId = id;
       }
@@ -134,7 +175,7 @@ export default function Home() {
             c.messages.length === 0
               ? content.slice(0, 40) + (content.length > 40 ? "…" : "")
               : c.title;
-          return { ...c, title, messages: msgs };
+          return { ...c, title, messages: msgs, model };
         })
       );
 
@@ -179,17 +220,35 @@ export default function Home() {
           }
         }
 
-        const agentMsg: Message = { role: "assistant", content: full, ts: Date.now() };
+        const agentMsg: Message = { role: "assistant", content: full, ts: Date.now(), model };
+        const updatedMessages = [...apiMessages, { role: "assistant" as Role, content: full }];
         setChats((prev) =>
           prev.map((c) =>
             c.id === chatId ? { ...c, messages: [...c.messages, agentMsg] } : c
           )
         );
+
+        // Regenerate title in the background after every exchange
+        fetch("/api/title", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: updatedMessages }),
+        })
+          .then((r) => r.json())
+          .then(({ title }) => {
+            if (title) {
+              setChats((prev) =>
+                prev.map((c) => (c.id === chatId ? { ...c, title } : c))
+              );
+            }
+          })
+          .catch(() => {/* title update is best-effort */});
       } catch (e: unknown) {
         const agentMsg: Message = {
           role: "assistant",
           content: `⚠️ Error: ${(e as Error).message}`,
           ts: Date.now(),
+          model,
         };
         setChats((prev) =>
           prev.map((c) =>
@@ -263,22 +322,57 @@ export default function Home() {
           </button>
         </div>
 
-        <div style={{ padding: "12px 12px 4px", fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".8px" }}>
-          Recent
-        </div>
+        {chats.some((c) => c.messages.length > 0) && (
+          <div style={{ padding: "12px 12px 4px", fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".8px" }}>
+            Recent
+          </div>
+        )}
 
         <div style={{ flex: 1, overflowY: "auto", padding: "0 8px" }}>
-          {chats.map((c) => (
-            <div key={c.id} onClick={() => setActiveChatId(c.id)} style={{
-              padding: "9px 10px", borderRadius: 8, cursor: "pointer", fontSize: 13,
-              color: c.id === activeChatId ? "var(--text)" : "var(--muted)",
-              background: c.id === activeChatId ? "var(--surface2)" : "transparent",
-              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-              marginBottom: 2, transition: "background .15s, color .15s",
-            }}>
-              {c.title}
-            </div>
-          ))}
+          {chats.filter((c) => c.messages.length > 0).map((c) => {
+            const meta = modelMeta(c.model || MODELS[0].value);
+            return (
+              <div
+                key={c.id}
+                onClick={() => switchChat(c.id)}
+                className="chat-item-row"
+                style={{
+                  padding: "9px 10px", borderRadius: 8, cursor: "pointer",
+                  background: c.id === activeChatId ? "var(--surface2)" : "transparent",
+                  marginBottom: 2, transition: "background .15s",
+                  display: "flex", alignItems: "flex-start", gap: 6, position: "relative",
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, color: c.id === activeChatId ? "var(--text)" : "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {c.title}
+                  </div>
+                  {c.model && (
+                    <div style={{
+                      marginTop: 3, display: "inline-flex", alignItems: "center", gap: 4,
+                      fontSize: 10, fontWeight: 600, padding: "2px 6px", borderRadius: 10,
+                      background: meta.bg, color: meta.color,
+                    }}>
+                      {meta.icon} {meta.label}
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={(e) => deleteChat(e, c.id)}
+                  className="delete-btn"
+                  title="Delete conversation"
+                  style={{
+                    flexShrink: 0, background: "transparent", border: "none",
+                    color: "var(--muted)", cursor: "pointer", fontSize: 13,
+                    padding: "2px 4px", borderRadius: 4, lineHeight: 1,
+                    opacity: 0, transition: "opacity .15s, color .15s",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <div style={{ padding: 12, borderTop: "1px solid var(--border)" }}>
@@ -309,7 +403,20 @@ export default function Home() {
           background: "var(--surface)", flexShrink: 0,
         }}>
           <button onClick={() => setSidebarOpen((v) => !v)} style={iconBtnStyle} title="Toggle sidebar">☰</button>
-          <span style={{ fontSize: 15, fontWeight: 600, flex: 1 }}>{activeChat?.title ?? "New Conversation"}</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{activeChat?.title ?? "New Conversation"}</span>
+          {activeChat?.model && (() => {
+            const meta = modelMeta(activeChat.model);
+            return (
+              <span style={{
+                display: "inline-flex", alignItems: "center", gap: 5,
+                fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20,
+                background: meta.bg, color: meta.color, border: `1px solid ${meta.color}44`,
+              }}>
+                {meta.icon} {meta.label}
+              </span>
+            );
+          })()}
+          <span style={{ flex: 1 }} />
           <div style={{
             width: 8, height: 8, borderRadius: "50%", background: "var(--success)",
             boxShadow: "0 0 6px var(--success)", animation: "pulse 2s infinite",
@@ -346,7 +453,7 @@ export default function Home() {
               ))}
               {streaming && (
                 streamingText ? (
-                  <MessageRow msg={{ role: "assistant", content: streamingText, ts: Date.now() }} index={-1} copied={null} onCopy={() => {}} isStreaming />
+                  <MessageRow msg={{ role: "assistant", content: streamingText, ts: Date.now(), model }} index={-1} copied={null} onCopy={() => {}} isStreaming />
                 ) : (
                   <div style={{ display: "flex", gap: 12, padding: "6px 24px" }}>
                     <div style={agentAvatarStyle}>🤖</div>
@@ -452,12 +559,20 @@ function MessageRow({
   isStreaming?: boolean;
 }) {
   const isUser = msg.role === "user";
+  const meta = !isUser && msg.model ? modelMeta(msg.model) : null;
   return (
     <div style={{ display: "flex", gap: 12, padding: "6px 24px", flexDirection: isUser ? "row-reverse" : "row" }}>
       <div style={isUser ? userAvatarStyle : agentAvatarStyle}>{isUser ? "👤" : "🤖"}</div>
       <div style={{ maxWidth: "70%", display: "flex", flexDirection: "column", gap: 4, alignItems: isUser ? "flex-end" : "flex-start" }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", padding: "0 4px" }}>
-          {isUser ? "You" : "Agent"} · {formatTime(msg.ts)}
+        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", padding: "0 4px", display: "flex", alignItems: "center", gap: 6 }}>
+          {isUser ? "You" : (
+            meta ? (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: meta.color }}>
+                {meta.icon} {meta.label}
+              </span>
+            ) : "Agent"
+          )}
+          · {formatTime(msg.ts)}
         </div>
         <div
           style={{
