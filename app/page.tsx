@@ -96,7 +96,7 @@ export default function Home() {
       if (parsed.length) setActiveChatId(parsed[0].id);
     } else {
       const id = uid();
-      const initial: Chat[] = [{ id, title: "New Conversation", messages: [] }];
+      const initial: Chat[] = [{ id, title: "New Conversation", messages: [], model: MODELS[0].value }];
       setChats(initial);
       setActiveChatId(id);
     }
