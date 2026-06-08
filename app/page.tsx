@@ -322,12 +322,14 @@ export default function Home() {
           </button>
         </div>
 
-        <div style={{ padding: "12px 12px 4px", fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".8px" }}>
-          Recent
-        </div>
+        {chats.some((c) => c.messages.length > 0) && (
+          <div style={{ padding: "12px 12px 4px", fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".8px" }}>
+            Recent
+          </div>
+        )}
 
         <div style={{ flex: 1, overflowY: "auto", padding: "0 8px" }}>
-          {chats.map((c) => {
+          {chats.filter((c) => c.messages.length > 0).map((c) => {
             const meta = modelMeta(c.model || MODELS[0].value);
             return (
               <div
