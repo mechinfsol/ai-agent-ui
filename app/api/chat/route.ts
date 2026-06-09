@@ -3,6 +3,13 @@ import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest } from "next/server";
 
+export const maxDuration = 60;
+
+// Raise the body-size limit for this route to 20 MB
+export const config = {
+  api: { bodyParser: { sizeLimit: "20mb" } },
+};
+
 export interface Attachment {
   name: string;
   mimeType: string;

@@ -104,6 +104,30 @@ function fileKind(mime: string): Attachment["kind"] {
   return "text";
 }
 
+// Resize + compress an image to fit within maxPx on the longest side,
+// then JPEG-compress at the given quality. Returns a base64 string.
+function compressImage(file: File, maxPx = 1568, quality = 0.82): Promise<{ data: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxPx || height > maxPx) {
+        if (width >= height) { height = Math.round((height * maxPx) / width); width = maxPx; }
+        else                 { width = Math.round((width  * maxPx) / height); height = maxPx; }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width; canvas.height = height;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      resolve({ data: dataUrl.split(",")[1], mimeType: "image/jpeg" });
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
 export default function Home() {
   const [chats, setChats]           = useState<Chat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -204,24 +228,28 @@ export default function Home() {
   }, [activeChatId, model]);
 
   // ── File handling ──
-  const processFile = useCallback((file: File): Promise<Attachment> => {
+  const processFile = useCallback(async (file: File): Promise<Attachment> => {
+    const kind = fileKind(file.type);
+
+    if (kind === "image") {
+      // Compress + resize client-side so large photos don't blow the request limit
+      const { data, mimeType } = await compressImage(file);
+      return { name: file.name, mimeType, data, kind };
+    }
+
     return new Promise((resolve, reject) => {
-      const kind = fileKind(file.type);
-      if (kind === "image" || kind === "pdf") {
-        const reader = new FileReader();
+      const reader = new FileReader();
+      if (kind === "pdf") {
         reader.onload = () => {
-          const dataUrl = reader.result as string;
-          const base64 = dataUrl.split(",")[1];
+          const base64 = (reader.result as string).split(",")[1];
           resolve({ name: file.name, mimeType: file.type, data: base64, kind });
         };
-        reader.onerror = reject;
         reader.readAsDataURL(file);
       } else {
-        const reader = new FileReader();
         reader.onload = () => resolve({ name: file.name, mimeType: file.type, data: reader.result as string, kind: "text" });
-        reader.onerror = reject;
         reader.readAsText(file);
       }
+      reader.onerror = reject;
     });
   }, []);
 
